@@ -1,0 +1,19 @@
+#ifndef OTA_STATES_DONE_STATE_H
+#define OTA_STATES_DONE_STATE_H
+
+#include "../core/state_machine.h"
+
+namespace ota {
+
+class DoneState : public IState {
+public:
+    void onEntry(OtaContext& ctx) override;
+    void handleEvent(OtaContext& ctx, Event event) override;
+    void onExit(OtaContext& ctx) override;
+    StateType type() const override { return StateType::DONE; }
+    std::string name() const override { return "DONE"; }
+};
+
+} // namespace ota
+
+#endif // OTA_STATES_DONE_STATE_H
