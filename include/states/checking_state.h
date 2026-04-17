@@ -8,6 +8,7 @@ namespace ota {
 class CheckingState : public IState {
 public:
     void onEntry(OtaContext& ctx) override;
+    void do_action(OtaContext& ctx) override;
     void handleEvent(OtaContext& ctx, Event event) override;
     void onExit(OtaContext& ctx) override;
     StateType type() const override { return StateType::CHECKING; }

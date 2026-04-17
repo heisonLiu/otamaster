@@ -7,6 +7,11 @@ void ErrorState::onEntry(OtaContext& ctx) {
     ctx.log("  [Error] Upgrade failed. Enter ERROR state.");
 }
 
+void ErrorState::do_action(OtaContext& ctx) {
+    // ERROR state - waiting for external command (retry or abort)
+    ctx.log("  [Info] Waiting for user action (RETRY or CANCEL)...");
+}
+
 void ErrorState::handleEvent(OtaContext& ctx, Event event) {
     if (event == Event::RETRY) {
         ctx.log("  [Transition] Retrying upgrade, transitioning to CHECKING");

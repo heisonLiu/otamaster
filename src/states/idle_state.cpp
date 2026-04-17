@@ -7,6 +7,10 @@ void IdleState::onEntry(OtaContext& ctx) {
     ctx.log("  [Action] Entering IDLE state, waiting for cloud task...");
 }
 
+void IdleState::do_action(OtaContext& ctx) {
+    // IDLE state - no action, just wait
+}
+
 void IdleState::handleEvent(OtaContext& ctx, Event event) {
     if (event == Event::CLOUD_TASK) {
         ctx.log("  [Transition] Received CLOUD_TASK, transitioning to CHECKING");

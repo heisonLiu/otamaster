@@ -4,7 +4,15 @@
 namespace ota {
 
 void RollbackState::onEntry(OtaContext& ctx) {
-    ctx.log("  [Action] Starting rollback procedure...");
+    ctx.log("  [Action] Initializing rollback procedure...");
+}
+
+void RollbackState::do_action(OtaContext& ctx) {
+    ctx.log("  [Rollback] Starting rollback to previous version...");
+    ctx.log("  [Rollback] Recovery complete");
+    
+    // Simulate successful rollback
+    ctx.postEvent(Event::ROLLBACK_SUCCESS);
 }
 
 void RollbackState::handleEvent(OtaContext& ctx, Event event) {

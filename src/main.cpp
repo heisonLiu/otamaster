@@ -68,10 +68,6 @@ int main() {
     
     // Simulate state transitions
     ctx.postEvent(Event::CLOUD_TASK);
-    ctx.postEvent(Event::PRECHECK_SUCCESS);
-    ctx.postEvent(Event::DOWNLOAD_SUCCESS);
-    ctx.postEvent(Event::VERIFY_SUCCESS);
-    ctx.postEvent(Event::INSTALL_SUCCESS);
     
     std::cout << "========== UPGRADE COMPLETE ==========\n\n";
 

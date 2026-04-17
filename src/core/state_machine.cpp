@@ -58,6 +58,9 @@ void OtaContext::changeState(std::unique_ptr<IState> new_state) {
     // 进入新状态
     log("Entering state: " + current_state->name());
     current_state->onEntry(*this);
+    
+    // 执行状态动作
+    current_state->do_action(*this);
 }
 
 void OtaContext::postEvent(Event event) {

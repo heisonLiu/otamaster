@@ -20,13 +20,16 @@ class IState {
 public:
     virtual ~IState() = default;
     
-    // 进入状态时执行的动作
+    // 进入状态时执行的准备动作
     virtual void onEntry(OtaContext& ctx) = 0;
+    
+    // 状态中执行的实际动作（可能是异步的）
+    virtual void do_action(OtaContext& ctx) = 0;
     
     // 状态处理事件
     virtual void handleEvent(OtaContext& ctx, Event event) = 0;
     
-    // 退出状态时执行的动作
+    // 退出状态时执行的清理动作
     virtual void onExit(OtaContext& ctx) = 0;
     
     // 获取当前状态类型
