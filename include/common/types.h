@@ -31,8 +31,8 @@ struct ECUId {
         : node_id(id), address(addr), version(ver) {}
 };
 
-// 升级策略
-enum class UpgradeStrategy {
+// 升级策略类型（enum）
+enum class UpgradeStrategyType {
     SILENT,             // 静默升级
     MANDATORY,          // 强制升级
     SCHEDULED,          // 预约升级

@@ -1,9 +1,12 @@
-#ifndef OTA_STATES_IDLE_STATE_H
-#define OTA_STATES_IDLE_STATE_H
+#pragma once
 
 #include "../core/state_machine.h"
+#include "../common/types.h"
 
 namespace ota {
+
+// ==================== IDLE状态 ====================
+// 职责：初始状态，等待升级触发
 
 class IdleState : public IState {
 public:
@@ -16,5 +19,3 @@ public:
 };
 
 } // namespace ota
-
-#endif // OTA_STATES_IDLE_STATE_H

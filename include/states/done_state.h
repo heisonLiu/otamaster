@@ -1,9 +1,12 @@
-#ifndef OTA_STATES_DONE_STATE_H
-#define OTA_STATES_DONE_STATE_H
+#pragma once
 
 #include "../core/state_machine.h"
+#include "../common/types.h"
 
 namespace ota {
+
+// ==================== DONE状态 ====================
+// 职责：升级完成、上报结果、清理资源
 
 class DoneState : public IState {
 public:
@@ -16,5 +19,3 @@ public:
 };
 
 } // namespace ota
-
-#endif // OTA_STATES_DONE_STATE_H

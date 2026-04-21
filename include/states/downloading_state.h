@@ -1,9 +1,12 @@
-#ifndef OTA_STATES_DOWNLOADING_STATE_H
-#define OTA_STATES_DOWNLOADING_STATE_H
+#pragma once
 
 #include "../core/state_machine.h"
+#include "../common/types.h"
 
 namespace ota {
+
+// ==================== DOWNLOADING状态 ====================
+// 职责：从云端下载升级包、验证SHA256
 
 class DownloadingState : public IState {
 public:
@@ -16,5 +19,3 @@ public:
 };
 
 } // namespace ota
-
-#endif // OTA_STATES_DOWNLOADING_STATE_H

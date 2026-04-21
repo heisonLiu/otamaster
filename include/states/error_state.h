@@ -1,9 +1,12 @@
-#ifndef OTA_STATES_ERROR_STATE_H
-#define OTA_STATES_ERROR_STATE_H
+#pragma once
 
 #include "../core/state_machine.h"
+#include "../common/types.h"
 
 namespace ota {
+
+// ==================== ERROR状态 ====================
+// 职责：处理升级过程中的错误，提供重试或取消选项
 
 class ErrorState : public IState {
 public:
@@ -16,5 +19,3 @@ public:
 };
 
 } // namespace ota
-
-#endif // OTA_STATES_ERROR_STATE_H

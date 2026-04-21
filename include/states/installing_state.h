@@ -1,9 +1,12 @@
-#ifndef OTA_STATES_INSTALLING_STATE_H
-#define OTA_STATES_INSTALLING_STATE_H
+#pragma once
 
 #include "../core/state_machine.h"
+#include "../common/types.h"
 
 namespace ota {
+
+// ==================== INSTALLING状态 ====================
+// 职责：进入OTA模式、刷写ECU固件、等待刷写完成
 
 class InstallingState : public IState {
 public:
@@ -16,5 +19,3 @@ public:
 };
 
 } // namespace ota
-
-#endif // OTA_STATES_INSTALLING_STATE_H

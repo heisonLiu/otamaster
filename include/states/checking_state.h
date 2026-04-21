@@ -1,9 +1,12 @@
-#ifndef OTA_STATES_CHECKING_STATE_H
-#define OTA_STATES_CHECKING_STATE_H
+#pragma once
 
 #include "../core/state_machine.h"
+#include "../common/types.h"
 
 namespace ota {
+
+// ==================== CHECKING状态 ====================
+// 职责：检测升级任务、验证前置条件
 
 class CheckingState : public IState {
 public:
@@ -16,5 +19,3 @@ public:
 };
 
 } // namespace ota
-
-#endif // OTA_STATES_CHECKING_STATE_H

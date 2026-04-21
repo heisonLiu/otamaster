@@ -8,7 +8,7 @@
 #include <string>
 #include "../common/types.h"
 #include "../common/events.h"
-#include "../data_structures/upgrade_task.h"
+#include "../models/task.h"
 
 namespace ota {
 
@@ -67,44 +67,6 @@ public:
     
     // 根据StateType创建State实例
     std::unique_ptr<IState> createState(StateType type) const;
-};
-
-// ==================== 上下文 ====================
-class OtaContext {
-private:
-    std::unique_ptr<IState> current_state;
-    const StateMachine& state_machine;
-    std::unique_ptr<UpgradeTask> upgrade_task;
-    StateType current_type;
-    
-public:
-    explicit OtaContext(const StateMachine& sm);
-    ~OtaContext();
-    
-    // 状态转换
-    void changeState(std::unique_ptr<IState> new_state);
-    
-    // 根据事件自动转移到下一状态（使用转移表）
-    void transitionTo(Event event);
-    
-    // 发送事件
-    void postEvent(Event event);
-    
-    // 获取当前状态
-    IState* getCurrentState() const { return current_state.get(); }
-    StateType getCurrentStateType() const { return current_type; }
-    
-    // 获取状态机
-    const StateMachine& getStateMachine() const { return state_machine; }
-    
-    // 升级任务管理
-    void setUpgradeTask(std::unique_ptr<UpgradeTask> task) {
-        upgrade_task = std::move(task);
-    }
-    UpgradeTask* getUpgradeTask() const { return upgrade_task.get(); }
-    
-    // 日志输出
-    void log(const std::string& message) const;
 };
 
 } // namespace ota

@@ -1,9 +1,12 @@
-#ifndef OTA_STATES_ROLLBACK_STATE_H
-#define OTA_STATES_ROLLBACK_STATE_H
+#pragma once
 
 #include "../core/state_machine.h"
+#include "../common/types.h"
 
 namespace ota {
+
+// ==================== ROLLBACK状态 ====================
+// 职责：执行回滊操作，恢复到升级前版本
 
 class RollbackState : public IState {
 public:
@@ -16,5 +19,3 @@ public:
 };
 
 } // namespace ota
-
-#endif // OTA_STATES_ROLLBACK_STATE_H

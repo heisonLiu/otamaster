@@ -1,0 +1,4 @@
+#pragma once
+
+#include <string>\n#include <memory>\n#include \"../../dto/request_response_dto.h\"\n#include \"../../enums/error_code.h\"\n\nnamespace ota::services {\n\n// ==================== 云通道服务接口 ====================\n// 职责：与OTA云端通信（认证、配置获取、状态上报）\nclass ICloudService {\npublic:\n    virtual ~ICloudService() = default;\n    \n    // 车辆初始化认证\n    virtual dto::AuthResponse auth(const dto::AuthRequest& req) = 0;\n    \n    // 获取车型配置\n    virtual dto::ConfigResponse getConfig(const dto::ConfigRequest& req) = 0;\n    \n    // 同步车辆信息\n    virtual dto::SyncResponse sync(const dto::SyncRequest& req) = 0;\n    \n    // 检测升级\n    virtual dto::CheckUpgradeResponse checkUpgrade(const dto::CheckUpgradeRequest& req) = 0;\n    \n    // 状态上报\n    virtual dto::ReportResponse report(const dto::ReportRequest& req) = 0;\n    \n    // 任务验证\n    virtual dto::TaskVerifyResponse verifyTask(const dto::TaskVerifyRequest& req) = 0;\n};\n\n} // namespace ota::services\n"
+  

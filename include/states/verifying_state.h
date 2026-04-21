@@ -1,9 +1,12 @@
-#ifndef OTA_STATES_VERIFYING_STATE_H
-#define OTA_STATES_VERIFYING_STATE_H
+#pragma once
 
 #include "../core/state_machine.h"
+#include "../common/types.h"
 
 namespace ota {
+
+// ==================== VERIFYING状态 ====================
+// 职责：验证固件完整性、签名、解压等
 
 class VerifyingState : public IState {
 public:
@@ -16,5 +19,3 @@ public:
 };
 
 } // namespace ota
-
-#endif // OTA_STATES_VERIFYING_STATE_H

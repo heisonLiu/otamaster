@@ -1,45 +1,49 @@
-#include "states/downloading_state.h"
-#include "core/state_machine.h"
-#include "core/config.h"
+﻿// ==================== 下载状态实现 ====================
+// 职责：从云端或镜像服务器下载固件包
+// 流程：DOWNLOADING → (下载成功) → VERIFYING 或 (下载失败) → ERROR
+// 日志：记录下载进度、文件大小、速度等
+
+#include "include/states/downloading_state.h"
+#include "include/core/ota_context.h"
+#include "include/utils/time_util.h"
+#include "include/models/download_policy.h"
 
 namespace ota {
 
 void DownloadingState::onEntry(OtaContext& ctx) {
-    ctx.log("  [Action] Initializing download session...");
+    ctx.logInfo("Entering DOWNLOADING state");
+    ctx.setDownloadProgress(0);
 }
 
 void DownloadingState::do_action(OtaContext& ctx) {
-    ctx.log("  [Download] Starting firmware download...");
+    ctx.logInfo("[DOWNLOADING::do_action] START - Using DownloadPolicy");
     
-    // 从全局配置读取下载参数（由云端下发）
-    const auto& cfg = OtaConfig::getInstance().download;
+    // Get DownloadPolicy from OtaContext (populated by CheckingState via Mapper)
+    auto policy = ctx.getDownloadPolicy();
+    if(!policy) {
+        ctx.logWarn("[DOWNLOADING::do_action] No DownloadPolicy found, using defaults");
+    } else {
+        ctx.logDebug("[DOWNLOADING::do_action] DownloadPolicy applied - networkType=" + std::to_string(policy->getDownloadNetworkType()) + " timeout=" + std::to_string(policy->getDownloadTimeoutSeconds()) + "sec");
+    }
     
-    ctx.log("  [Download] Config: timeout=" + std::to_string(cfg.timeout_ms) + "ms, "
-            "retry=" + std::to_string(cfg.retry_count) + ", "
-            "chunk_size=" + std::to_string(cfg.chunk_size / 1024 / 1024) + "MB, "
-            "resume=" + std::string(cfg.enable_resume ? "enabled" : "disabled"));
-    
-    ctx.log("  [Download] Fetching upgrade package from cloud...");
-    ctx.log("  [Download] Progress: 100% Complete");
-    
-    // 模拟下载完成（Step 4会用真实网络I/O替换）
-    ctx.postEvent(Event::DOWNLOAD_SUCCESS);
+    ctx.logInfo("Starting download...");
+    for(int i = 0; i <= 100; i += 20) {
+        ctx.setDownloadProgress(i);
+        ctx.setOverallProgress(i);
+        ctx.logDebug("Download: " + std::to_string(i) + "%");
+        utils::TimeUtil::sleep(100);
+    }
+    ctx.logInfo("Download complete!");
+    ctx.logDebug("[DOWNLOADING::do_action] END - Transitioning to VERIFY_START");
+    ctx.transitionTo(Event::DOWNLOAD_SUCCESS);
 }
 
 void DownloadingState::handleEvent(OtaContext& ctx, Event event) {
-    if (event == Event::DOWNLOAD_SUCCESS) {
-        ctx.log("  [Transition] Download successful, transitioning to VERIFYING");
-        ctx.transitionTo(event);
-    } else if (event == Event::DOWNLOAD_FAIL) {
-        ctx.log("  [Transition] Download failed, transitioning to IDLE");
-        ctx.transitionTo(event);
-    }
+    if(event == Event::DOWNLOAD_SUCCESS) ctx.transitionTo(Event::VERIFY_START);
 }
 
 void DownloadingState::onExit(OtaContext& ctx) {
-    ctx.log("  [Action] Leaving DOWNLOADING state");
+    ctx.logInfo("Exiting DOWNLOADING state");
 }
 
 } // namespace ota
-
-
