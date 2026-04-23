@@ -4,16 +4,26 @@
 #include <vector>
 #include <cstdint>
 #include "file_object.h"
+#include "install_policy.h"   // For InstallConditionGroup (preDownloadConditions)
 
 namespace ota {
 
-// ECU下载项
+// 包信息（整包或差分包描述，用于描述每个 ECU 下载包的版本和文件信息）
+struct DownloadPackage {
+    int pkg_type = 1;               // 1=整包, 2=差分包
+    std::string source_version;     // 差分包的源版本（pkgType=2 时有效）
+    std::string target_version;     // 目标版本
+    FileObject pkg_file;            // 升级包文件
+    FileObject full_pkg_file;       // 整包文件（pkgType=2 时可选备用）
+};
+
+// ECU下载项（完整版，含 dstPkg/srcPkg）
 struct DownloadEcuItem {
     std::string ecu_request_id;     // ECU诊断请求ID
     std::string ecu_sw_module_id;   // ECU软件模块ID
-    // srcPkg 暂不支持（差分包）
-    // dstPkg 中的 pkgFile 即为 FileObject
-    FileObject target_package;      // 目标固件包
+    DownloadPackage dst_pkg;        // 目标包（必须）
+    bool has_src_pkg = false;       // 是否含差分源包
+    DownloadPackage src_pkg;        // 差分源包（可选，has_src_pkg=true 时有效）
 };
 
 // WiFi信息
@@ -45,11 +55,17 @@ public:
     const std::vector<WifiInfo>& getWifiInfos() const { return wifi_infos_; }
     void addWifiInfo(const WifiInfo& wifi) { wifi_infos_.push_back(wifi); }
 
+    // 下载前置条件列表（云端下发，通过 ConditionEngine 评估）
+    const std::vector<InstallConditionGroup>& getPreDownloadConditions() const { return pre_download_conditions_; }
+    void addPreDownloadCondition(const InstallConditionGroup& cond) { pre_download_conditions_.push_back(cond); }
+    void setPreDownloadConditions(const std::vector<InstallConditionGroup>& conds) { pre_download_conditions_ = conds; }
+
 private:
     int download_network_type_ = 2;  // 默认任意网络
     int download_timeout_seconds_ = 3600;  // 默认1小时
     std::vector<DownloadEcuItem> download_ecu_list_;
     std::vector<WifiInfo> wifi_infos_;
+    std::vector<InstallConditionGroup> pre_download_conditions_;
 };
 
 } // namespace ota

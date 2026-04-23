@@ -10,18 +10,27 @@
 #include "include/common/constants.h"
 #include "include/core/state_machine.h"
 #include "include/core/ota_context.h"
+#include "include/core/event_bus.h"
+#include "include/core/error_listener.h"
 #include "include/states/idle_state.h"
 #include "include/states/checking_state.h"
+#include "include/states/wait_download_confirm_state.h"
 #include "include/states/downloading_state.h"
 #include "include/states/verifying_state.h"
+#include "include/states/wait_install_confirm_state.h"
 #include "include/states/installing_state.h"
+#include "include/states/paused_state.h"
 #include "include/states/rollback_state.h"
 #include "include/states/error_state.h"
 #include "include/states/done_state.h"
+#include "include/states/cancelled_state.h"
 #include "include/utils/logger.h"
+#include "include/utils/storage_manager.h"
 #include "include/utils/time_util.h"
 #include "include/enums/error_code.h"
 #include "include/models/task.h"
+#include "include/protocol/protocol_manager.h"
+#include "include/report/report_service.h"
 
 using namespace ota;
 std::unique_ptr<IState> StateMachine::createState(StateType type) const {
@@ -30,18 +39,26 @@ std::unique_ptr<IState> StateMachine::createState(StateType type) const {
             return std::make_unique<IdleState>();
         case StateType::CHECKING:
             return std::make_unique<CheckingState>();
+        case StateType::WAIT_DOWNLOAD_CONFIRM:
+            return std::make_unique<WaitDownloadConfirmState>();
         case StateType::DOWNLOADING:
             return std::make_unique<DownloadingState>();
         case StateType::VERIFYING:
             return std::make_unique<VerifyingState>();
+        case StateType::WAIT_INSTALL_CONFIRM:
+            return std::make_unique<WaitInstallConfirmState>();
         case StateType::INSTALLING:
             return std::make_unique<InstallingState>();
+        case StateType::PAUSED:
+            return std::make_unique<PausedState>();
         case StateType::ROLLBACK:
             return std::make_unique<RollbackState>();
         case StateType::ERROR:
             return std::make_unique<ErrorState>();
         case StateType::DONE:
             return std::make_unique<DoneState>();
+        case StateType::CANCELLED:
+            return std::make_unique<CancelledState>();
         default:
             return std::make_unique<IdleState>();
     }
@@ -54,37 +71,184 @@ std::unique_ptr<IState> StateMachine::createState(StateType type) const {
 // - 最后7行：打印最终统计信息
 int main() {
     std::cout << "\n" << std::string(80, '=') << std::endl;
-    std::cout << "  OTA Master - Phase 1 Framework Demo" << std::endl;
-    std::cout << "  State Machine: 8 states, complete flow" << std::endl;
+    std::cout << "  OTA Master - Phase 1+2+3 Framework Demo" << std::endl;
+    std::cout << "  State Machine: 8 states, Event-driven, Persistent Storage" << std::endl;
     std::cout << std::string(80, '=') << "\n" << std::endl;
     
     // 设置日志
     ota::utils::Logger::getInstance().setLevel(ota::utils::Logger::DEBUG);
     
-    // 建立状态转移表
+    // ==================== Phase 3: 初始化存储和事件系统 ====================
+    std::cout << "\n[INIT] Setting up Phase 3 components (Storage + Event Bus)...\n" << std::endl;
+    
+    auto storage = std::make_shared<ota::utils::StorageManager>();
+    auto event_bus = std::make_shared<ota::EventBus>();
+    
+    // 检查是否有保存的OTA状态
+    ota::utils::OtaStateSnapshot saved_snapshot;
+    bool has_saved_state = storage->hasState();
+    
+    if (has_saved_state && storage->loadState(saved_snapshot)) {
+        std::cout << "[INIT] ✓ Found saved OTA state - will restore" << std::endl;
+    } else {
+        std::cout << "[INIT] ✓ No saved state - starting fresh from IDLE" << std::endl;
+    }
+    
+    // ==================== 状态转移表（~35条，量产级） ====================
+    // 核心原则：
+    // 1. USER_CANCEL -> CANCELLED（不是DONE）
+    // 2. 确认超时 -> IDLE（不是下一阶段）+ pending flag
+    // 3. Retryable Fail 不在表中（内部处理）
+    // 4. TASK_INVALID/NETWORK_LOST/CONDITION_NOT_MET -> 系统级处理
+    // 5. DONE/CANCELLED onEnter -> cleanupContext() -> IDLE
     ota::StateMachine sm;
-    sm.add(ota::StateType::IDLE, ota::Event::PRECHECK_START, ota::StateType::CHECKING);
-    sm.add(ota::StateType::CHECKING, ota::Event::PRECHECK_SUCCESS, ota::StateType::DOWNLOADING);
-    sm.add(ota::StateType::CHECKING, ota::Event::PRECHECK_FAIL, ota::StateType::ERROR);
+    
+    // ==================== IDLE ====================
+    sm.add(ota::StateType::IDLE, ota::Event::START_UPGRADE, ota::StateType::CHECKING);
+    
+    // ==================== CHECKING ====================
+    sm.add(ota::StateType::CHECKING, ota::Event::CHECK_SUCCESS, ota::StateType::WAIT_DOWNLOAD_CONFIRM);
+    sm.add(ota::StateType::CHECKING, ota::Event::CHECK_FAIL, ota::StateType::ERROR);
+    sm.add(ota::StateType::CHECKING, ota::Event::USER_CANCEL, ota::StateType::CANCELLED);
+    sm.add(ota::StateType::CHECKING, ota::Event::TASK_INVALID, ota::StateType::CANCELLED);
+    
+    // ==================== WAIT_DOWNLOAD_CONFIRM ====================
+    sm.add(ota::StateType::WAIT_DOWNLOAD_CONFIRM, ota::Event::USER_CONFIRM_DOWNLOAD, ota::StateType::DOWNLOADING);
+    sm.add(ota::StateType::WAIT_DOWNLOAD_CONFIRM, ota::Event::USER_CANCEL, ota::StateType::CANCELLED);
+    sm.add(ota::StateType::WAIT_DOWNLOAD_CONFIRM, ota::Event::DOWNLOAD_CONFIRM_TIMEOUT, ota::StateType::IDLE);  // 关键改正：回IDLE，不是DOWNLOADING
+    sm.add(ota::StateType::WAIT_DOWNLOAD_CONFIRM, ota::Event::TASK_INVALID, ota::StateType::CANCELLED);
+    
+    // ==================== DOWNLOADING ====================
     sm.add(ota::StateType::DOWNLOADING, ota::Event::DOWNLOAD_SUCCESS, ota::StateType::VERIFYING);
-    sm.add(ota::StateType::DOWNLOADING, ota::Event::DOWNLOAD_FAIL, ota::StateType::ROLLBACK);
-    sm.add(ota::StateType::VERIFYING, ota::Event::VERIFY_SUCCESS, ota::StateType::INSTALLING);
-    sm.add(ota::StateType::VERIFYING, ota::Event::VERIFY_FAIL, ota::StateType::ROLLBACK);
+    sm.add(ota::StateType::DOWNLOADING, ota::Event::DOWNLOAD_FATAL_FAIL, ota::StateType::ERROR);
+    sm.add(ota::StateType::DOWNLOADING, ota::Event::USER_PAUSE, ota::StateType::PAUSED);
+    sm.add(ota::StateType::DOWNLOADING, ota::Event::USER_CANCEL, ota::StateType::CANCELLED);
+    sm.add(ota::StateType::DOWNLOADING, ota::Event::NETWORK_LOST, ota::StateType::PAUSED);
+    sm.add(ota::StateType::DOWNLOADING, ota::Event::TASK_INVALID, ota::StateType::CANCELLED);
+    // 注意：DOWNLOAD_RETRYABLE_FAIL 不在表中，在DownloadingState::do_action()中处理
+    
+    // ==================== VERIFYING ====================
+    sm.add(ota::StateType::VERIFYING, ota::Event::VERIFY_SUCCESS, ota::StateType::WAIT_INSTALL_CONFIRM);
+    sm.add(ota::StateType::VERIFYING, ota::Event::VERIFY_FATAL_FAIL, ota::StateType::ERROR);
+    sm.add(ota::StateType::VERIFYING, ota::Event::USER_PAUSE, ota::StateType::PAUSED);
+    sm.add(ota::StateType::VERIFYING, ota::Event::USER_CANCEL, ota::StateType::CANCELLED);
+    sm.add(ota::StateType::VERIFYING, ota::Event::TASK_INVALID, ota::StateType::CANCELLED);
+    // 注意：VERIFY_RETRYABLE_FAIL 不在表中，在VerifyingState::do_action()中处理
+    
+    // ==================== WAIT_INSTALL_CONFIRM ====================
+    sm.add(ota::StateType::WAIT_INSTALL_CONFIRM, ota::Event::USER_CONFIRM_INSTALL, ota::StateType::INSTALLING);
+    sm.add(ota::StateType::WAIT_INSTALL_CONFIRM, ota::Event::USER_CANCEL, ota::StateType::CANCELLED);
+    sm.add(ota::StateType::WAIT_INSTALL_CONFIRM, ota::Event::INSTALL_CONFIRM_TIMEOUT, ota::StateType::IDLE);  // 关键改正：回IDLE，不是INSTALLING
+    sm.add(ota::StateType::WAIT_INSTALL_CONFIRM, ota::Event::USER_PAUSE, ota::StateType::PAUSED);
+    sm.add(ota::StateType::WAIT_INSTALL_CONFIRM, ota::Event::TASK_INVALID, ota::StateType::CANCELLED);
+    
+    // ==================== INSTALLING ====================
     sm.add(ota::StateType::INSTALLING, ota::Event::INSTALL_SUCCESS, ota::StateType::DONE);
-    sm.add(ota::StateType::INSTALLING, ota::Event::INSTALL_FAIL, ota::StateType::ROLLBACK);
+    sm.add(ota::StateType::INSTALLING, ota::Event::INSTALL_FATAL_FAIL, ota::StateType::ROLLBACK);
+    sm.add(ota::StateType::INSTALLING, ota::Event::USER_PAUSE, ota::StateType::PAUSED);
+    sm.add(ota::StateType::INSTALLING, ota::Event::USER_CANCEL, ota::StateType::ROLLBACK);
+    sm.add(ota::StateType::INSTALLING, ota::Event::CONDITION_NOT_MET, ota::StateType::PAUSED);
+    sm.add(ota::StateType::INSTALLING, ota::Event::TASK_INVALID, ota::StateType::CANCELLED);
+    // 注意：INSTALL_RETRYABLE_FAIL 不在表中，在InstallingState::do_action()中处理
+    
+    // ==================== PAUSED ====================
+    sm.add(ota::StateType::PAUSED, ota::Event::USER_CANCEL, ota::StateType::CANCELLED);
+    // 恢复路径在PausedState::handleEvent中处理
+    // - USER_RESUME -> previous_state
+    // - NETWORK_RECOVERED -> previous_state
+    // - CONDITION_RECOVERED -> previous_state
+    
+    // ==================== ROLLBACK ====================
     sm.add(ota::StateType::ROLLBACK, ota::Event::ROLLBACK_SUCCESS, ota::StateType::DONE);
     sm.add(ota::StateType::ROLLBACK, ota::Event::ROLLBACK_FAIL, ota::StateType::ERROR);
+    
+    // ==================== ERROR ====================
     sm.add(ota::StateType::ERROR, ota::Event::RETRY, ota::StateType::IDLE);
-    sm.add(ota::StateType::ERROR, ota::Event::USER_CANCEL, ota::StateType::DONE);
+    sm.add(ota::StateType::ERROR, ota::Event::USER_CANCEL, ota::StateType::CANCELLED);
+    
+    // ==================== DONE / CANCELLED ====================
+    // 这些状态的onEntry会自动发布AUTO_CLEANUP事件，转移回IDLE
+    sm.add(ota::StateType::DONE, ota::Event::AUTO_CLEANUP, ota::StateType::IDLE);
+    sm.add(ota::StateType::CANCELLED, ota::Event::AUTO_CLEANUP, ota::StateType::IDLE);
     
     // 初始化上下文并开始状态机
     ota::OtaContext ctx(sm);
-    ctx.logInfo("Starting OTA upgrade process");
-    ctx.logInfo("Expected flow: IDLE -> CHECKING -> DOWNLOADING -> VERIFYING -> INSTALLING -> DONE");
+    ctx.setStorageManager(storage);
+    ctx.setEventBus(event_bus);
+    ctx.setPausedFromState(ota::StateType::IDLE);  // 初始化暂停恢复状态
     
-    // 触发升级流程
+    ctx.logInfo("Starting OTA upgrade process");
+    ctx.logInfo("Expected flow: IDLE -> CHECKING -> WAIT_DOWNLOAD_CONFIRM -> DOWNLOADING -> VERIFYING -> WAIT_INSTALL_CONFIRM -> INSTALLING -> DONE");
+    
+    // Phase 2: 初始化协议管理器和上报服务
+    auto protocol_mgr = std::make_shared<ota::ProtocolManager>();
+    auto report_svc = std::make_shared<ota::ReportService>(protocol_mgr);
+    
+    // 初始化协议管理器 (调用 auth/init)
+    if (!protocol_mgr->initialize("LSJA32U88MS123456")) {
+        std::cout << "\nERROR: Failed to initialize protocol manager" << std::endl;
+        return 1;
+    }
+    
+    ctx.setProtocolManager(protocol_mgr);
+    ctx.setReportService(report_svc);
+    
+    // ==================== 创建错误监听器 ====================
+    auto error_listener = std::make_shared<ota::ErrorListener>(storage, 
+                                                                &ota::utils::Logger::getInstance(),
+                                                                report_svc);
+    
+    // 设置状态机回调（让ErrorListener可以触发状态转移）
+    error_listener->setStateMachineCallback([&sm, &ctx](ota::Event e) {
+        ctx.postEvent(e);  // 通过OtaContext转发给状态机
+    });
+    
+    // 注册监听器到事件总线
+    event_bus->subscribe(error_listener);
+    
+    // ==================== 注册 onStateChanged 回调（自动上报） ====================
+    // ReportService 绑定状态机：每次状态变化自动上报，不会漏报
+    ctx.setOnStateChanged([&report_svc](ota::StateType from, ota::StateType to) {
+        std::cout << "[STATE_CHANGE] " << ota::stateTypeToString(from) 
+                  << " -> " << ota::stateTypeToString(to) << std::endl;
+        // Phase 3: 实际 ReportService 调用（此处为占位，HMI集成时填充）
+        // report_svc->reportStateChange(from, to);
+    });
+    
+    std::cout << "[INIT] ✓ Protocol manager initialized" << std::endl;
+    std::cout << "[INIT] ✓ Error listener registered" << std::endl;
+    
+    ctx.logInfo("Protocol manager initialized successfully");
+    ctx.logInfo("Vehicle ID: " + protocol_mgr->getDeviceId());
+    
+    // ==================== 触发升级流程 ====================
     std::cout << "\n" << std::string(80, '-') << "\n" << std::endl;
-    ctx.postEvent(ota::Event::PRECHECK_START);
+    
+    if (has_saved_state) {
+        std::cout << "[MAIN] Restoring OTA state from storage...\n" << std::endl;
+        ctx.setCurrentState(saved_snapshot.current_state);
+        ctx.setOverallProgress(saved_snapshot.progress);
+        ctx.setSessionId(saved_snapshot.session_id);
+        std::cout << "[MAIN] ✓ Restored to state: " << static_cast<int>(saved_snapshot.current_state)
+                  << " (progress: " << saved_snapshot.progress << "%)\n" << std::endl;
+    } else {
+        // 进入 IDLE，然后立即投递 START_UPGRADE 触发升级流程
+        // ⚠️ IdleState::do_action() 不再自发 START_UPGRADE，必须由外部显式触发
+        //    这保证了 DONE→AUTO_CLEANUP→IDLE 时不会死循环
+        std::cout << "[MAIN] Starting OTA upgrade process...\n" << std::endl;
+        ctx.changeState(std::make_unique<IdleState>());
+        ctx.postEvent(ota::Event::START_UPGRADE);   // 显式触发升级
+    }
+    
+    // ==================== 事件处理主循环 ====================
+    // 使用 ctx.run() 封装，不再在 main 里手写循环
+    // 终止条件：事件队列为空（DONE→AUTO_CLEANUP→IDLE 后队列自然清空）
+    std::cout << "[MAIN] Starting event processing (ctx.run())...\n" << std::endl;
+    ctx.run(/* max_events= */ 500);
+    
+    std::cout << "[MAIN] ✓ Event processing complete, final state: " 
+              << ctx.getCurrentStateName() << "\n" << std::endl;
+    
     std::cout << "\n" << std::string(80, '-') << "\n" << std::endl;
     
     // 最终统计
@@ -93,6 +257,7 @@ int main() {
     std::cout << "  Final State: " << ctx.getCurrentStateName() << std::endl;
     std::cout << "  Overall Progress: " << ctx.getOverallProgress() << "%" << std::endl;
     std::cout << "  Error Code: " << static_cast<int>(ctx.getLastErrorCode()) << std::endl;
+    std::cout << "  Errors encountered: " << error_listener->getErrorCount() << std::endl;
     std::cout << std::string(80, '=') << "\n" << std::endl;
     
     return 0;

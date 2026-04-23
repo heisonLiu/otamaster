@@ -1,4 +1,0 @@
-#pragma once
-
-#include \"../../models/task.h\"\n\nnamespace ota::adapters {\n\n// ==================== MCU适配器接口 ====================\n// 职责：与MCU通信（UDS协议、读取ECU版本、刷写、获取状态）\nclass IMCUAdapter {\npublic:\n    virtual ~IMCUAdapter() = default;\n    \n    // 建立连接\n    virtual bool connect() = 0;\n    \n    // 断开连接\n    virtual bool disconnect() = 0;\n    \n    // 读取ECU版本信息\n    virtual bool readECUVersion(ECUInfo& ecu) = 0;\n    \n    // 进入OTA模式\n    virtual bool enterOTAMode() = 0;\n    \n    // 退出OTA模式\n    virtual bool exitOTAMode() = 0;\n    \n    // 发送数据到ECU\n    virtual bool sendData(const std::string& data) = 0;\n    \n    // 接收来自ECU的数据\n    virtual std::string receiveData(int timeout_ms) = 0;\n    \n    // 检查连接状态\n    virtual bool isConnected() = 0;\n};\n\n} // namespace ota::adapters\n"
-  

@@ -1,6 +1,0 @@
-#pragma once
-
-#include <string>
-#include <functional>
-#include \"../../models/task.h\"\n#include \"../../enums/ecu_state.h\"\n#include \"../../enums/error_code.h\"\n\nnamespace ota::services {\n\n// ==================== 执行服务接口 ====================\n// 职责：刷写ECU、回滚操作、获取刷写状态\nclass IExecutionService {\npublic:\n    virtual ~IExecutionService() = default;\n    \n    // 刷写状态\n    struct FlashStatus {\n        ECUState state;\n        int progress;           // 0-100\n        std::string error_msg;\n    };\n    \n    // 进度回调\n    using StatusCallback = std::function<void(const FlashStatus&)>;\n    \n    // 进入OTA模式\n    virtual bool enterOTAMode() = 0;\n    \n    // 退出OTA模式\n    virtual bool exitOTAMode() = 0;\n    \n    // 刷写ECU固件\n    virtual bool flash(const ECUInfo& ecu, const PackageInfo& pkg, StatusCallback callback) = 0;\n    \n    // 获取刷写状态\n    virtual FlashStatus getFlashStatus(const ECUInfo& ecu) = 0;\n    \n    // 回滚ECU（恢复原版本）\n    virtual bool rollback(const ECUInfo& ecu) = 0;\n    \n    // 激活新固件\n    virtual bool activate(const ECUInfo& ecu) = 0;\n    \n    // 读取ECU信息\n    virtual bool readECUInfo(ECUInfo& ecu) = 0;\n};\n\n} // namespace ota::services\n"
-  

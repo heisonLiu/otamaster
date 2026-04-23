@@ -6,6 +6,7 @@
 #include "include/states/error_state.h"
 #include "include/core/ota_context.h"
 #include "include/utils/time_util.h"
+#include "include/core/event_bus.h"
 
 namespace ota {
 void ErrorState::onEntry(OtaContext& ctx) {
@@ -13,19 +14,30 @@ void ErrorState::onEntry(OtaContext& ctx) {
     ctx.logError("Error: " + ctx.getLastErrorMessage());
 }
 void ErrorState::do_action(OtaContext& ctx) {
+    auto event_bus = ctx.getEventBus();
+    
     if(ctx.canRetry()) {
         ctx.incrementRetryCount();
-        ctx.logInfo("Retrying...");
+        ctx.logInfo("Retrying... (attempt " + std::to_string(ctx.getRetryCount()) + ")");
         utils::TimeUtil::sleep(2000);
-        ctx.transitionTo(Event::RETRY);
+        // 发布重试事件
+        ctx.postEvent(Event::RETRY);
     } else {
-        ctx.transitionTo(Event::USER_CANCEL);
+        ctx.logError("Max retries exceeded, cannot continue");
+        
+        // 无法重试，发布取消事件
+        ctx.postEvent(Event::USER_CANCEL);
     }
 }
+
 void ErrorState::handleEvent(OtaContext& ctx, Event event) {
     if(event == Event::RETRY) {
+        ctx.logInfo("ERROR: USER requested RETRY");
         ctx.clearError();
-        ctx.transitionTo(Event::RETRY);
+        ctx.postEvent(Event::RETRY);
+    } else if(event == Event::USER_CANCEL) {
+        ctx.logInfo("ERROR: USER requested CANCEL");
+        ctx.postEvent(Event::USER_CANCEL);
     }
 }
 void ErrorState::onExit(OtaContext& ctx) {
