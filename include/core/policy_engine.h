@@ -37,6 +37,11 @@ public:
     
     // 暂停恢复
     virtual bool canResume(const OtaContext& ctx) const = 0;
+    
+    // 重试上限查询（供 State 无需强转即可获取配置值）
+    virtual int getMaxDownloadRetry() const = 0;
+    virtual int getMaxVerifyRetry() const = 0;
+    virtual int getMaxInstallRetry() const = 0;
 };
 
 // ==================== 默认 PolicyEngine 实现 ====================
@@ -67,6 +72,10 @@ public:
     bool shouldPendInstallConfirm(const OtaContext& ctx) const override;
     
     bool canResume(const OtaContext& ctx) const override;
+    
+    int getMaxDownloadRetry() const override { return max_download_retry; }
+    int getMaxVerifyRetry() const override { return max_verify_retry; }
+    int getMaxInstallRetry() const override { return max_install_retry; }
 };
 
 } // namespace ota

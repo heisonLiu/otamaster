@@ -11,6 +11,8 @@
 #include "../enums/error_code.h"
 #include "../models/task.h"
 #include "event_bus.h"
+#include "policy_engine.h"
+#include "condition_engine.h"
 
 namespace ota::utils {
     class StorageManager;
@@ -68,6 +70,10 @@ private:
     // Phase 3: 事件驱动和持久化
     std::shared_ptr<EventBus> event_bus;
     std::shared_ptr<ota::utils::StorageManager> storage_manager;
+    
+    // 规则引擎（Context统一持有，State通过 get* 访问）
+    std::shared_ptr<IPolicyEngine> policy_engine_;
+    std::shared_ptr<IConditionEngine> condition_engine_;
     
     // Phase 4: 事件队列（避免递归和栈溢出）
     std::queue<Event> event_queue;
@@ -131,6 +137,8 @@ public:
     void postEvent(Event event);           // 将事件入队
     void processEventQueue();              // 处理整个事件队列（内部使用）
     bool hasQueuedEvents() const { return !event_queue.empty(); }
+    // Peek at the next queued event without consuming it (for mid-action interrupt checks)
+    Event peekNextEvent() const { return event_queue.front(); }
     
     // 主驱动入口：封装事件循环，外部代码调用此方法
     // max_events: 单次 run() 最大处理事件数（防事件风暴）
@@ -223,6 +231,13 @@ public:
     
     void setStorageManager(std::shared_ptr<ota::utils::StorageManager> sm) { storage_manager = sm; }
     std::shared_ptr<ota::utils::StorageManager> getStorageManager() const { return storage_manager; }
+    
+    // ============ 规则引擎 ============
+    std::shared_ptr<IPolicyEngine> getPolicyEngine() const { return policy_engine_; }
+    void setPolicyEngine(std::shared_ptr<IPolicyEngine> pe) { policy_engine_ = std::move(pe); }
+    
+    std::shared_ptr<IConditionEngine> getConditionEngine() const { return condition_engine_; }
+    void setConditionEngine(std::shared_ptr<IConditionEngine> ce) { condition_engine_ = std::move(ce); }
     
     // ============ 暂停恢复管理 (Phase 4) ============
     void setPausedFromState(StateType state) { paused_from_state = state; }

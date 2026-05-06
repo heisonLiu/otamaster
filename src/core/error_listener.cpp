@@ -60,61 +60,32 @@ void ErrorListener::handleError(const ErrorEvent& event) {
 
 void ErrorListener::onDownloadError(const DownloadErrorEvent& event) {
     std::cout << "[ERROR_LISTENER] Download error detected" << std::endl;
-    handleError(event);
-    
-    // 发送DOWNLOAD_FATAL_FAIL事件给状态机（查表决定下一步）
-    if (state_machine_callback) {
-        state_machine_callback(Event::DOWNLOAD_FATAL_FAIL);
-    }
+    handleError(event);  // 只做副作用：存储+日志+云端上报
+    // 状态转移由 DownloadingState 直接 postEvent 决定，不在此处路由
 }
 
 void ErrorListener::onVerifyError(const VerifyErrorEvent& event) {
     std::cout << "[ERROR_LISTENER] Verify error detected in phase: " << event.verify_phase << std::endl;
-    handleError(event);
-    
-    // 发送VERIFY_FATAL_FAIL事件给状态机
-    if (state_machine_callback) {
-        state_machine_callback(Event::VERIFY_FATAL_FAIL);
-    }
+    handleError(event);  // 只做副作用：存储+日志+云端上报
+    // 状态转移由 VerifyingState 直接 postEvent 决定，不在此处路由
 }
 
 void ErrorListener::onUdsError(const UdsErrorEvent& event) {
     std::cout << "[ERROR_LISTENER] UDS error detected" << std::endl;
-    handleError(event);
-    
-    // 发送INSTALL_FATAL_FAIL事件给状态机
-    if (state_machine_callback) {
-        state_machine_callback(Event::INSTALL_FATAL_FAIL);
-    }
+    handleError(event);  // 只做副作用：存储+日志+云端上报
+    // 状态转移由 InstallingState 直接 postEvent 决定，不在此处路由
 }
 
 void ErrorListener::onInstallError(const InstallErrorEvent& event) {
     std::cout << "[ERROR_LISTENER] Install error detected on ECU #" << event.ecu_index << std::endl;
-    handleError(event);
-    
-    // 发送INSTALL_FATAL_FAIL事件给状态机
-    if (state_machine_callback) {
-        state_machine_callback(Event::INSTALL_FATAL_FAIL);
-    }
+    handleError(event);  // 只做副作用：存储+日志+云端上报
+    // 状态转移由 InstallingState 直接 postEvent 决定，不在此处路由
 }
 
 void ErrorListener::onGenericError(const ErrorEvent& event) {
     std::cout << "[ERROR_LISTENER] Generic error detected from: " << event.source << std::endl;
-    handleError(event);
-    
-    // 根据来源判断应该转移到什么状态
-    if (state_machine_callback) {
-        if (event.source == "CHECKING") {
-            // CHECKING 状态出错，转移到 ERROR
-            state_machine_callback(Event::CHECK_FAIL);
-        } else if (event.source == "ROLLBACK") {
-            // ROLLBACK 状态出错，转移到 ERROR
-            state_machine_callback(Event::ROLLBACK_FAIL);
-        } else if (event.source == "ERROR") {
-            // ERROR 状态出错，已由 ErrorState 处理
-            // 这里不需要再转移
-        }
-    }
+    handleError(event);  // 只做副作用：存储+日志+云端上报
+    // 状态转移由各 State 自己 postEvent 决定，不在此处做字符串路由
 }
 
 } // namespace ota

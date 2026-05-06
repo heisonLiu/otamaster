@@ -1,4 +1,4 @@
-// ==================== 暂停状态实现 ====================
+﻿// ==================== 暂停状态实现 ====================
 // 职责：升级过程中的暂停状态，记住之前的状态并等待恢复
 // 流程：任何状态 + USER_PAUSE → PAUSED
 //      PAUSED + USER_RESUME → 恢复到之前的状态
@@ -52,8 +52,11 @@ void PausedState::do_action(OtaContext& ctx) {
             break;
     }
     
-    // 模拟等待
+    // 模拟等待后自动恢复（Demo 模式）
+    // 量产时此处为阻塞轮询或外部事件注入（HMI 回调 / 网络恢复回调）
     utils::TimeUtil::sleep(500);
+    ctx.logInfo("[PAUSED::do_action] Demo: auto-resuming via USER_RESUME");
+    ctx.postEvent(Event::USER_RESUME);
 }
 
 void PausedState::handleEvent(OtaContext& ctx, Event event) {
@@ -80,8 +83,8 @@ void PausedState::handleEvent(OtaContext& ctx, Event event) {
             break;
             
         case Event::USER_CANCEL:
-            ctx.logInfo("[PAUSED] User cancelled from paused state");
-            ctx.postEvent(Event::USER_CANCEL);
+            // (PAUSED, USER_CANCEL) 在状态机表中有条目，已由 processEventQueue 直接转移到 CANCELLED
+            // 此分支永远不会被调用
             break;
             
         case Event::CONDITION_RECOVERED: {
@@ -99,25 +102,15 @@ void PausedState::handleEvent(OtaContext& ctx, Event event) {
                     
                 case PauseReason::CONDITION_NOT_MET: {
                     ctx.logInfo("[PAUSED] Evaluating pre-download conditions...");
-                    auto condition_engine = std::make_unique<DefaultConditionEngine>();
-                    
-                    // 注册条件检查器
-                    condition_engine->registerChecker(ConditionType::VEHICLE_SPEED, 
-                        []() { return true; });
-                    condition_engine->registerChecker(ConditionType::PARKING_STATUS, 
-                        []() { return true; });
-                    condition_engine->registerChecker(ConditionType::SOC_LEVEL, 
-                        []() { return true; });
-                    condition_engine->registerChecker(ConditionType::NETWORK_AVAILABLE, 
-                        []() { return true; });
+                    auto condition_engine = ctx.getConditionEngine();
                     
                     auto pre_download_conditions = buildPreDownloadConditions();
                     if (condition_engine->evaluate(pre_download_conditions)) {
-                        ctx.logInfo("[PAUSED] ✓ All conditions recovered, auto-resuming");
+                        ctx.logInfo("[PAUSED] [OK] All conditions recovered, auto-resuming");
                         should_resume = true;
                     } else {
                         auto failed = condition_engine->getFailedConditions(pre_download_conditions);
-                        ctx.logInfo("[PAUSED] ✗ Some conditions still not met:");
+                        ctx.logInfo("[PAUSED] [FAIL] Some conditions still not met:");
                         for(auto& cond : failed) {
                             ctx.logInfo("    - " + std::to_string(static_cast<int>(cond)));
                         }

@@ -5,6 +5,8 @@
 
 #include "include/core/ota_context.h"
 #include "include/core/state_machine.h"
+#include "include/core/policy_engine.h"
+#include "include/core/condition_engine.h"
 #include "include/models/task.h"
 #include "include/utils/logger.h"
 #include "include/utils/storage_manager.h"
@@ -30,6 +32,7 @@ OtaContext::OtaContext(const StateMachine& sm)
       previous_main_state_before_pause(OtaMainState::IDLE),
       previous_sub_state_before_pause(OtaSubState::NONE),
       pause_reason(PauseReason::USER_REQUEST),
+      paused_from_state(StateType::IDLE),
       task_id(0),
       strategy_id_(0),
       upgrade_mode_(0),
@@ -48,7 +51,9 @@ OtaContext::OtaContext(const StateMachine& sm)
       task_cancelled_by_cloud(false),
       task_force_upgrade(false),
       final_result(FinalResult::FAILED),
-      event_dispatch_count_(0) {
+      event_dispatch_count_(0),
+      policy_engine_(std::make_shared<DefaultPolicyEngine>()),
+      condition_engine_(std::make_shared<DefaultConditionEngine>()) {
     
     current_state = state_machine.createState(StateType::IDLE);
     logInfo("[OtaContext::constructor] OTA context initialized with IDLE state");
@@ -148,17 +153,29 @@ void OtaContext::processEventQueue() {
         if (next_type != current_type) {
             auto new_state = state_machine.createState(next_type);
             changeState(std::move(new_state));
-        } else {
+        } else if (state_machine.hasTransition(current_type, event)) {
+            // 显式自循环（如 DOWNLOADING + DOWNLOAD_PROGRESS → DOWNLOADING）
+            // 不触发 onExit/onEntry，直接推进 do_action，控制权立即交还事件循环
             if (current_state) {
-                logDebug("[OtaContext::processEventQueue] No transition for event, forwarding to handleEvent: " + current_state->name());
+                logDebug("[OtaContext::processEventQueue] Self-transition for event " +
+                         std::string(eventToString(event)) + " -> calling do_action");
+                current_state->do_action(*this);
+            }
+        } else {
+            // 查表未命中：目标状态是动态的（如 USER_RESUME 恢复到 paused_from_state）
+            // 或该状态对此事件有自定义处理逻辑，交由 handleEvent 处理
+            if (current_state) {
+                logDebug("[OtaContext::processEventQueue] Dynamic/custom routing for event " +
+                         std::string(eventToString(event)) + " in state " + current_state->name() +
+                         " -> delegating to handleEvent");
                 current_state->handleEvent(*this, event);
             }
         }
     }
     
     if (processed >= MAX_EVENTS_PER_CALL && !event_queue.empty()) {
-        logWarn("[OtaContext::processEventQueue] 警告: 单次处理事件数达到上限 " +
-                std::to_string(MAX_EVENTS_PER_CALL) + "，请检查是否存在事件风暴");
+        logWarn("[OtaContext::processEventQueue] WARNING: per-call event limit reached (" +
+                std::to_string(MAX_EVENTS_PER_CALL) + "), check for event storms");
     }
 }
 
@@ -169,8 +186,8 @@ void OtaContext::run(int max_events) {
     
     while (!event_queue.empty()) {
         if (event_dispatch_count_ >= max_events) {
-            logError("[OtaContext::run] 事件总数达到上限 " + std::to_string(max_events) +
-                     "，强制终止。请检查状态机是否有无限循环");
+            logError("[OtaContext::run] Total event limit reached (" + std::to_string(max_events) +
+                     "), force-stopping. Check for infinite loops in state machine");
             break;
         }
         processEventQueue();

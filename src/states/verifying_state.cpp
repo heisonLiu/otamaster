@@ -23,7 +23,7 @@ void VerifyingState::do_action(OtaContext& ctx) {
     ctx.logInfo("[VERIFYING::do_action] START - Using strategies from Mapper");
     
     auto event_bus = ctx.getEventBus();
-    auto policy_engine = std::make_unique<DefaultPolicyEngine>();
+    auto policy_engine = ctx.getPolicyEngine();
     
     // Get strategies from OtaContext (populated by CheckingState via Mapper)
     auto upgrade_strategy = ctx.getUpgradeStrategy();
@@ -39,11 +39,23 @@ void VerifyingState::do_action(OtaContext& ctx) {
     }
     
     ctx.logInfo("[VERIFYING::do_action] Starting firmware verification process...");
-    
+
+    // ==================== Phase 0: 源版本校验（远程救援模式跳过）====================
+    // 规范§1.4.4 远程救援：validate_source_version_=0 时跳过零件版本信息校验
+    bool skip_source_version = upgrade_strategy && (upgrade_strategy->getValidateSourceVersion() == 0);
+    if (skip_source_version) {
+        ctx.logWarn("[VERIFYING] Remote rescue mode: skipping source version check, forcing install on all ECUs");
+    } else {
+        ctx.logInfo("[VERIFYING] Phase 0: Source Version Check - validating ECU versions...");
+        utils::TimeUtil::sleep(100);
+        ctx.logDebug("  - Source version check: passed (mock)");
+        ctx.logInfo("[VERIFYING] [OK] Source Version Check passed");
+    }
+
     // ==================== 验证带重试逻辑 ====================
     bool verify_success = false;
-    int max_retries = policy_engine->canRetryVerify(ctx, policy_engine->max_verify_retry) ?
-                      (policy_engine->max_verify_retry - ctx.getVerifyRetryCount()) : 0;
+    int max_retries = policy_engine->canRetryVerify(ctx, policy_engine->getMaxVerifyRetry()) ?
+                      (policy_engine->getMaxVerifyRetry() - ctx.getVerifyRetryCount()) : 0;
     
     ctx.logDebug("[VERIFYING::do_action] Max verify retries: " + std::to_string(max_retries));
     
@@ -61,7 +73,7 @@ void VerifyingState::do_action(OtaContext& ctx) {
         
         bool integrity_ok = true;
         if (!integrity_ok) {
-            ctx.logError("[VERIFYING] ✗ Integrity Check failed");
+            ctx.logError("[VERIFYING] [FAIL] Integrity Check failed");
             ctx.incVerifyRetryCount();
             if (ctx.getVerifyRetryCount() <= max_retries) {
                 ctx.logInfo("[VERIFYING] Retrying verify... (" + 
@@ -81,7 +93,7 @@ void VerifyingState::do_action(OtaContext& ctx) {
                 break;
             }
         }
-        ctx.logInfo("[VERIFYING] ✓ Integrity Check passed");
+        ctx.logInfo("[VERIFYING] [OK] Integrity Check passed");
         
         // Phase 2: 解密 (Decryption)
         ctx.logInfo("[VERIFYING] Phase 2: Decryption - Checking encryption flag...");
@@ -92,7 +104,7 @@ void VerifyingState::do_action(OtaContext& ctx) {
         
         bool decrypt_ok = true;
         if (!decrypt_ok) {
-            ctx.logError("[VERIFYING] ✗ Decryption failed");
+            ctx.logError("[VERIFYING] [FAIL] Decryption failed");
             ctx.incVerifyRetryCount();
             if (ctx.getVerifyRetryCount() <= max_retries) {
                 ctx.logInfo("[VERIFYING] Retrying verify... (" + 
@@ -112,7 +124,7 @@ void VerifyingState::do_action(OtaContext& ctx) {
                 break;
             }
         }
-        ctx.logInfo("[VERIFYING] ✓ Decryption successful");
+        ctx.logInfo("[VERIFYING] [OK] Decryption successful");
         
         // Phase 3: 验签 (Signature Verification)
         ctx.logInfo("[VERIFYING] Phase 3: Signature Verification - Checking signature...");
@@ -123,7 +135,7 @@ void VerifyingState::do_action(OtaContext& ctx) {
         
         bool signature_ok = true;
         if (!signature_ok) {
-            ctx.logError("[VERIFYING] ✗ Signature verification failed");
+            ctx.logError("[VERIFYING] [FAIL] Signature verification failed");
             ctx.incVerifyRetryCount();
             if (ctx.getVerifyRetryCount() <= max_retries) {
                 ctx.logInfo("[VERIFYING] Retrying verify... (" + 
@@ -143,7 +155,7 @@ void VerifyingState::do_action(OtaContext& ctx) {
                 break;
             }
         }
-        ctx.logInfo("[VERIFYING] ✓ Signature verification passed");
+        ctx.logInfo("[VERIFYING] [OK] Signature verification passed");
         
         // 所有验证都通过
         verify_success = true;
@@ -157,7 +169,6 @@ void VerifyingState::do_action(OtaContext& ctx) {
     }
     
     ctx.logInfo("[VERIFYING::do_action] All verification checks passed!");
-    ctx.setOverallProgress(70);
     ctx.resetVerifyRetryCount();  // 重置重试计数以便下一阶段使用
     ctx.logDebug("[VERIFYING::do_action] END - Publishing VERIFY_SUCCESS event");
     ctx.postEvent(Event::VERIFY_SUCCESS);
@@ -167,10 +178,6 @@ void VerifyingState::handleEvent(OtaContext& ctx, Event event) {
     if(event == Event::USER_CANCEL) {
         ctx.logInfo("VERIFYING: received USER_CANCEL, publishing VERIFY_FATAL_FAIL");
         ctx.postEvent(Event::VERIFY_FATAL_FAIL);
-    } else if(event == Event::USER_PAUSE) {
-        ctx.logInfo("VERIFYING: received USER_PAUSE");
-        ctx.savePauseState(OtaMainState::VERIFYING, OtaSubState::PACKAGE_VERIFYING,
-                          PauseReason::USER_REQUEST);
     }
 }
 

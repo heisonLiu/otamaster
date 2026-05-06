@@ -21,6 +21,7 @@ enum class Event {
     DOWNLOAD_SUCCESS = 30,             // 下载成功
     DOWNLOAD_RETRYABLE_FAIL = 31,      // 可重试的下载失败（网络等）
     DOWNLOAD_FATAL_FAIL = 32,          // 不可重试的下载失败（无效包等）
+    DOWNLOAD_PROGRESS = 33,            // 下载进度推进（自循环驱动，每步推进一次）
     
     // ==================== 校验阶段事件 ====================
     VERIFY_SUCCESS = 40,               // 校验成功
@@ -81,6 +82,7 @@ inline const char* eventToString(Event event) {
         case Event::DOWNLOAD_SUCCESS:           return "DOWNLOAD_SUCCESS";
         case Event::DOWNLOAD_RETRYABLE_FAIL:   return "DOWNLOAD_RETRYABLE_FAIL";
         case Event::DOWNLOAD_FATAL_FAIL:       return "DOWNLOAD_FATAL_FAIL";
+        case Event::DOWNLOAD_PROGRESS:         return "DOWNLOAD_PROGRESS";
         case Event::VERIFY_SUCCESS:             return "VERIFY_SUCCESS";
         case Event::VERIFY_RETRYABLE_FAIL:     return "VERIFY_RETRYABLE_FAIL";
         case Event::VERIFY_FATAL_FAIL:         return "VERIFY_FATAL_FAIL";
